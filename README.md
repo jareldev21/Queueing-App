@@ -1,1 +1,11 @@
-For queueing app
+# Overview
+
+This app is intended to function similar to Smash Syndicate
+
+
+- [] UI design
+- [] Functionality
+- [] 
+- []
+- []
+- []
