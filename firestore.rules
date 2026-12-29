@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Replace with the email of the organizer account you create in Firebase Authentication.
+    function isOrganizer() {
+      return request.auth != null && request.auth.token.email == 'ORGANIZER_EMAIL@example.com';
+    }
+
+    // Everyone can see everything.
+    // Anyone can register themselves as a player, but only the organizer can edit or remove players.
+    match /players/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['id', 'name', 'createdAt'])
+                    && request.resource.data.id == id
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0
+                    && request.resource.data.name.size() <= 40
+                    && request.resource.data.createdAt is number;
+      allow update, delete: if isOrganizer();
+    }
+
+    // Queue, sessions and match results: only the organizer can change them.
+    match /matches/{id}  { allow read: if true; allow write: if isOrganizer(); }
+    match /sessions/{id} { allow read: if true; allow write: if isOrganizer(); }
+    match /live/{id}     { allow read: if true; allow write: if isOrganizer(); }
+  }
+}
