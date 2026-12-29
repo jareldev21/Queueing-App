@@ -4,6 +4,7 @@ A queueing and ranking app for doubles badminton. Players register, join a queue
 
 ## Features
 
+- [x] Dashboard home page with live stats and links to every section (Queue, Rankings, Matches, Players); the address updates (#queue, #rankings...) so Back and shared links work
 - [x] Register players (unique names)
 - [x] Queueing sessions: start one for the night, end it when done
 - [x] Doubles queue: first 4 waiting players are matched, with a "Change partners" option to rotate the pairings

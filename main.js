@@ -4,7 +4,7 @@ import { createStore, EMPTY } from './store.js';
 // ---------- state & storage ----------
 const store = await createStore();
 let state = structuredClone(EMPTY);
-const ui = { tab: 'queue', period: 'session', sessionId: null, split: 0, error: {}, syncError: store.startupError ?? '', force: false };
+const ui = { tab: 'dashboard', period: 'session', sessionId: null, split: 0, error: {}, syncError: store.startupError ?? '', force: false };
 const isOrg = () => store.auth.isOrganizer();
 
 // Applies a change to a copy of the state, shows it straight away and saves the difference.
@@ -389,8 +389,69 @@ function playersView() {
   ].filter(Boolean);
 }
 
+// ---------- dashboard ----------
+function navigate(tab) {
+  ui.tab = tab;
+  ui.error = {};
+  try { if (location.hash !== `#${tab}`) location.hash = tab; } catch { /* hash not available */ }
+  window.scrollTo?.(0, 0);
+  render();
+}
+
+function dashboardView() {
+  const session = activeSession();
+  const sessionMatches = session ? state.matches.filter((m) => m.sessionId === session.id).length : 0;
+  const top = computeRankings(state.players, state.matches).slice(0, 3);
+  const next4 = state.queue.slice(0, 4);
+  const [teamA, teamB] = next4.length === 4 ? splitTeams(next4, 0) : [[], []];
+
+  const stat = (value, label) => h('div', { class: 'stat' }, h('div', { class: 'stat-n' }, String(value)), h('div', { class: 'stat-l' }, label));
+  const tile = (tab, n, title, line, desc) =>
+    h('button', { class: 'tile', onclick: () => navigate(tab), 'aria-label': `Open ${title}` },
+      h('span', { class: 'tile-n' }, n), h('span', { class: 'tile-t' }, title),
+      h('span', { class: 'tile-line' }, line), h('span', { class: 'muted' }, desc),
+      h('span', { class: 'tile-go' }, 'OPEN →'));
+
+  return [
+    card(null, h('div', { class: 'hero' },
+      h('div', null,
+        h('div', { class: 'kicker' }, session ? '● SESSION LIVE' : '○ NO SESSION'),
+        h('div', { class: 'big' }, session ? session.name : 'Ready when you are'),
+        h('p', { class: 'muted' }, session
+          ? `Started ${fmtTime(session.startedAt)}`
+          : isOrg() ? 'Start a session to open the queue.' : 'Register now and check back when the organizer opens the queue.')),
+      h('div', { class: 'row' },
+        h('button', { class: 'primary', onclick: () => navigate(session || isOrg() ? 'queue' : 'players') },
+          session ? 'Go to queue' : isOrg() ? 'Start a session' : 'Register'),
+        h('button', { onclick: () => navigate('rankings') }, 'Rankings')))),
+
+    h('div', { class: 'stats' },
+      stat(state.players.length, 'PLAYERS'), stat(state.queue.length, 'IN QUEUE'),
+      stat(state.active.length, 'ON COURT'), stat(sessionMatches, 'MATCHES TONIGHT')),
+
+    h('div', { class: 'tiles' },
+      tile('queue', '01', 'Queue', `${state.queue.length} waiting`, 'See who is up next and run the courts'),
+      tile('rankings', '02', 'Rankings', top[0] ? `Leader: ${top[0].name}` : 'No matches yet', 'Session, week, month and all time'),
+      tile('matches', '03', 'Matches', `${state.matches.length} recorded`, 'History and manual results'),
+      tile('players', '04', 'Players', `${state.players.length} registered`, 'Register and manage players')),
+
+    h('div', { class: 'two' },
+      card('Up next',
+        next4.length === 4
+          ? h('div', { class: 'vs' }, h('div', { class: 'team a' }, pair(teamA)), h('span', { class: 'muted' }, 'vs'), h('div', { class: 'team b' }, pair(teamB)))
+          : h('p', { class: 'empty' }, state.queue.length ? `Need ${4 - next4.length} more player(s) for a match.` : 'Nobody is waiting.'),
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { onclick: () => navigate('queue') }, 'Open queue'))),
+      card('Top players',
+        top.length
+          ? h('ol', { class: 'queue' }, top.map((r) =>
+              h('li', { class: r.rank === 1 ? 'next' : '' }, h('span', { class: 'pos' }, r.rank), h('span', { class: 'name' }, r.name), h('strong', null, `${r.points} ${r.points === 1 ? 'pt' : 'pts'}`))))
+          : h('p', { class: 'empty' }, 'Play a match to see the leaders.'),
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { onclick: () => navigate('rankings') }, 'Full rankings')))),
+  ];
+}
+
 // ---------- shell ----------
-const TABS = { queue: ['Queue', queueView], rankings: ['Rankings', rankingsView], matches: ['Matches', matchesView], players: ['Players', playersView] };
+const TABS = { dashboard: ['Dashboard', dashboardView], queue: ['Queue', queueView], rankings: ['Rankings', rankingsView], matches: ['Matches', matchesView], players: ['Players', playersView] };
 
 function askSignIn() {
   const email = h('input', { type: 'email', placeholder: 'Organizer email', 'aria-label': 'Email', autocomplete: 'username' });
@@ -426,7 +487,7 @@ function render() {
     isOrg() ? 'Sign out' : 'Organizer sign-in');
   document.getElementById('tabs').replaceChildren(
     ...Object.entries(TABS).map(([k, [label]]) =>
-      h('button', { class: ui.tab === k ? 'on' : '', onclick: () => { ui.tab = k; ui.error = {}; render(); } }, label)),
+      h('button', { class: ui.tab === k ? 'on' : '', onclick: () => navigate(k), 'aria-current': ui.tab === k ? 'page' : null }, label)),
     orgBtn || '');
   document.getElementById('app').replaceChildren(
     ...(ui.syncError ? [h('div', { class: 'banner', role: 'alert' }, ui.syncError)] : []),
@@ -438,4 +499,13 @@ store.subscribe((s) => { state = s; renderFromRemote(); }, () => {
   render();
 });
 store.auth.onChange(() => render());
+// Browser back/forward and shared links: the tab name lives in the address (#queue, #rankings, ...).
+function tabFromHash() {
+  try {
+    const t = location.hash.slice(1);
+    if (TABS[t]) ui.tab = t;
+  } catch { /* hash not available */ }
+}
+tabFromHash();
+window.addEventListener('hashchange', () => { tabFromHash(); ui.error = {}; render(); });
 render();
