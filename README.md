@@ -1,6 +1,10 @@
-# Shuttle Storm
+# AthletiX
 
 A queueing and ranking app for doubles badminton. Players register, join a queue, play 2v2 matches, and get ranked per session, per week, per month and all-time.
+
+## Goal
+
+To unify the queueing process for QMs without having to use different apps/tools.
 
 ## Features
 
